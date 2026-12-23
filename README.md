@@ -13,13 +13,15 @@ docker compose version
 openssl version
 ```
 
-On a fresh checkout, generate a private local password once. This command refuses to overwrite an existing file.
+On a fresh checkout, generate two private local passwords once. This command refuses to overwrite an existing file.
 
 ```sh
-(umask 077; set -C; printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 32)" > .env)
+(umask 077; set -C; printf 'POSTGRES_PASSWORD=%s\nAPP_DB_PASSWORD=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env)
 ```
 
-If you already have a configured .env, keep it. The example file lists the required variable.
+If you already have a configured .env, preserve POSTGRES_PASSWORD. If APP_DB_PASSWORD
+is missing, append it with a distinct random value generated using openssl rand -hex 32.
+The bootstrap reserves the role name camagru_app and sets its password on each run.
 Keep the password with the database volume. Changing .env does not update an initialized database.
 Avoid sharing full Compose configuration or container inspection output because they can contain secrets.
 
@@ -46,37 +48,38 @@ docker compose exec db pg_isready -h db -p 5432 -U postgres -d camagru
 docker inspect --format '{{range .Mounts}}{{.Type}} {{.Name}} {{.Destination}}{{end}}' "$(docker compose ps -q db)"
 ```
 
-Expect three healthy services. Only Nginx should show a host port mapping with an arrow.
+Expect three healthy services and db-init exited with status 0 (docker compose ps -a). Only Nginx should show a host port mapping with an arrow.
 The page and stylesheet should return 200 and the private path should return 404.
 PostgreSQL should accept connections and show a named volume at /var/lib/postgresql/data.
 
 ## How it works
 
-Compose provides a shared network and resolves service names. Nginx serves /style.css
+Compose provides a shared network and resolves service names. Nginx serves /style.css and the css, js, images and overlays directories
 directly and forwards other requests to app:3000. Node returns the welcome HTML at /.
-PostgreSQL listens internally at db:5432. The app waits for database readiness but
-does not run SQL in this phase.
+PostgreSQL listens internally at db:5432. After database readiness, db-init runs
+database/bootstrap.sql, applying schema.sql and granting camagru_app row access
+on the six tables. Node starts only after setup succeeds. It receives the application
+credentials but does not run SQL yet.
 
 Remove containers and the network while keeping the database volume with
 `docker compose down`. Avoid the -v option if you want to keep the data.
 
-## Phase 2 — PostgreSQL foundation
+## PostgreSQL foundation
 
 ### Setup and verification
 
 After configuring the local environment, run these commands from the project root.
 
 ```sh
-sh database/init.sh
 docker compose exec -T db psql -X -U postgres -d camagru -c '\dt public.*'
 sh database/test.sh
 ```
 
 [init.sh](database/init.sh) starts only the database if needed, waits for health and
 feeds [schema.sql](database/schema.sql) to the container's psql over its local socket.
-This explicit step works with an existing volume as well as a fresh installation.
+This optional schema-only step works with an existing volume as well as a fresh installation.
 Keep the existing .env and pgdata. No database password goes into arguments or source.
-The administrative role is for local setup and tests. Node receives no credentials.
+The administrative role is for local setup and tests.
 
 The schema runs in one transaction. A SQL error stops psql and rolls back unfinished
 work. A five-second lock timeout limits waiting. Repeating the script skips existing

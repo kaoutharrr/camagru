@@ -16,6 +16,4 @@ http.createServer((request, response) => {
 
   response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
   response.end(welcome);
-}).listen(3000, '0.0.0.0', () => {
-  console.log('Camagru listening on port 3000');
-});
+}).listen(3000, '0.0.0.0');

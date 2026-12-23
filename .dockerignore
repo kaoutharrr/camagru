@@ -1,4 +1,6 @@
 **
 !app/
-!app/server.js
-!app/welcome.html
+!app/**/*.js
+!app/**/*.html
+app/serverCopy.js
+app/**/node_modules/

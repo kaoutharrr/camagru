@@ -1,5 +1,5 @@
 FROM node:24-alpine
 WORKDIR /app
-COPY app/server.js app/welcome.html ./
+COPY app/ ./
 USER node
 CMD ["node", "server.js"]

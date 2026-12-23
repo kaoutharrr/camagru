@@ -12,11 +12,28 @@ services:
       timeout: 3s
       retries: 10
 
-  app:
-    build: .
+  db-init:
+    image: postgres:17
     depends_on:
       db:
         condition: service_healthy
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in .env}
+    volumes:
+      - ./database:/setup:ro
+    command: ["psql", "-Xq", "-v", "ON_ERROR_STOP=1", "-h", "db", "-U", "postgres", "-d", "camagru", "-f", "/setup/bootstrap.sql"]
+
+  app:
+    build: .
+    environment:
+      PGHOST: db
+      PGDATABASE: camagru
+      PGUSER: camagru_app
+      PGPASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in .env}
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r => process.exit(r.ok ? 0 : 1))"]
       interval: 5s
